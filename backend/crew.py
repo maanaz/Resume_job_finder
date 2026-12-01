@@ -11,7 +11,7 @@ try:
 except Exception:
     pass
 
-os.environ["OPENAI_MODEL_NAME"] = "gemini/gemini-3.8-flash"
+os.environ["OPENAI_MODEL_NAME"] = "gemini/gemini-3.5-flash-lite"
 os.environ["CREWAI_DISABLE_TELEMETRY"] = "true"
 
 from crewai import Agent, Crew, Process, Task, LLM
@@ -27,7 +27,7 @@ def create_llm():
         raise ValueError("GEMINI_API_KEY is missing. Set it in .env or Streamlit Secrets.")
 
     return LLM(
-        model="gemini/gemini-3.8-flash-lite",
+        model="gemini/gemini-3.5-flash-lite",
         api_key=api_key
     )
 
