@@ -28,7 +28,7 @@ def create_llm():
         raise ValueError("GEMINI_API_KEY is missing. Set it in .env or Streamlit Secrets.")
 
     return LLM(
-        model="gemini/gemini-2.5-flash",
+        model=""gemini/gemini-3.8-flash"",
         api_key=api_key
     )
 
