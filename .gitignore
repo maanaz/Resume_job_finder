@@ -11,4 +11,4 @@ data/*
 !data/.gitkeep
 
 .venv/
-venv/
+venv/*.pdf

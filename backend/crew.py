@@ -1,17 +1,35 @@
 import os
-
-from crewai import Agent, Crew, Task, LLM
+from dotenv import load_dotenv
+from crewai import Agent, Crew, Process, Task, LLM
 from crewai.tools import tool
 
 from backend.job_search import search_jobs
 from backend.resume_analyzer import create_resume_task
 
+load_dotenv()
+
+
+def get_gemini_api_key():
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        try:
+            import streamlit as st
+            api_key = st.secrets.get("GEMINI_API_KEY")
+            if api_key:
+                os.environ["GEMINI_API_KEY"] = api_key
+        except Exception:
+            pass
+    return api_key
+
 
 def create_llm():
+    api_key = get_gemini_api_key()
+    if not api_key:
+        raise ValueError("GEMINI_API_KEY is missing. Set it in .env or Streamlit Secrets.")
 
     return LLM(
-        model="gemini/gemini-3.5-flash-lite",
-        api_key=os.getenv("GEMINI_API_KEY")
+        model="gemini/gemini-2.5-flash",
+        api_key=api_key
     )
 
 
@@ -22,9 +40,7 @@ def job_search(query: str, location: str = "India") -> str:
 
     The query can be ANY type of job title or keyword.
     """
-
     try:
-
         jobs = search_jobs(
             query=query,
             location=location,
@@ -32,15 +48,10 @@ def job_search(query: str, location: str = "India") -> str:
         )
 
         if not jobs:
-            return (
-                f"No jobs found for '{query}' "
-                f"in '{location}'."
-            )
+            return f"No jobs found for '{query}' in '{location}'."
 
         results = []
-
         for job in jobs:
-
             results.append(
                 f"""
 TITLE: {job.get('title', 'Unknown')}
@@ -60,27 +71,22 @@ URL: {job.get('url', '')}
         return "\n-----------------------------\n".join(results)
 
     except Exception as e:
-
         return f"Job search failed: {str(e)}"
 
 
 def analyze_resume(resume_text):
-
     llm = create_llm()
 
     # -------------------------
     # Resume Analyzer
     # -------------------------
-
     analyzer = Agent(
         role="Resume Analyzer",
-
         goal="""
         Carefully analyze the candidate's resume and identify
         their skills, experience, previous roles, projects,
         suitable job titles, and location.
         """,
-
         backstory="""
         You are an expert resume analyst.
 
@@ -90,24 +96,19 @@ def analyze_resume(resume_text):
         Do not restrict the candidate to technology jobs.
         Do not use a predefined list of job titles.
         """,
-
         llm=llm,
-
         verbose=True
     )
 
     # -------------------------
     # Job Hunter
     # -------------------------
-
     hunter = Agent(
         role="Job Hunter",
-
         goal="""
         Find real job openings that match the candidate's
         resume and suitable job titles.
         """,
-
         backstory="""
         You are an experienced job search specialist.
 
@@ -118,28 +119,17 @@ def analyze_resume(resume_text):
 
         Only report jobs that are returned by the Job Search tool.
         """,
-
         tools=[job_search],
-
         llm=llm,
-
         verbose=True
     )
 
     # -------------------------
-    # Resume analysis task
+    # Tasks
     # -------------------------
-
-    resume_task = create_resume_task(
-        agent=analyzer
-    )
-
-    # -------------------------
-    # Job hunting task
-    # -------------------------
+    resume_task = create_resume_task(agent=analyzer)
 
     hunt_task = Task(
-
         description="""
         Use the candidate resume and the resume analysis
         to find suitable real job openings.
@@ -166,7 +156,6 @@ def analyze_resume(resume_text):
         Return the job title, company, location, salary
         when available, description, and application URL.
         """,
-
         expected_output="""
         A list of real job openings found using the
         Job Search tool.
@@ -180,37 +169,21 @@ def analyze_resume(resume_text):
         - Description
         - Application URL
         """,
-
         agent=hunter
     )
 
     # -------------------------
-    # Create Crew
+    # Create & Run Crew
     # -------------------------
-
     crew = Crew(
-        agents=[
-            analyzer,
-            hunter
-        ],
-
-        tasks=[
-            resume_task,
-            hunt_task
-        ],
-
+        agents=[analyzer, hunter],
+        tasks=[resume_task, hunt_task],
+        process=Process.sequential,
+        memory=False,
         verbose=True
     )
 
-    # -------------------------
-    # Run Crew
-    # -------------------------
-
-    result = crew.kickoff(
-        inputs={
-            "resume": resume_text
-        }
-    )
+    result = crew.kickoff(inputs={"resume": resume_text})
 
     print("\n========== FINAL CREW RESULT ==========\n")
     print(result)
