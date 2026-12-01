@@ -1,34 +1,33 @@
 import os
 from dotenv import load_dotenv
+
+load_dotenv()
+
+try:
+    import streamlit as st
+    for key in ["GEMINI_API_KEY", "ADZUNA_ID", "ADZUNA_KEY"]:
+        if key in st.secrets and not os.getenv(key):
+            os.environ[key] = st.secrets[key]
+except Exception:
+    pass
+
+os.environ["OPENAI_MODEL_NAME"] = "gemini/gemini-3.8-flash"
+os.environ["CREWAI_DISABLE_TELEMETRY"] = "true"
+
 from crewai import Agent, Crew, Process, Task, LLM
 from crewai.tools import tool
 
 from backend.job_search import search_jobs
 from backend.resume_analyzer import create_resume_task
 
-load_dotenv()
-
-
-def get_gemini_api_key():
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        try:
-            import streamlit as st
-            api_key = st.secrets.get("GEMINI_API_KEY")
-            if api_key:
-                os.environ["GEMINI_API_KEY"] = api_key
-        except Exception:
-            pass
-    return api_key
-
 
 def create_llm():
-    api_key = get_gemini_api_key()
+    api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise ValueError("GEMINI_API_KEY is missing. Set it in .env or Streamlit Secrets.")
 
     return LLM(
-        model=""gemini/gemini-3.8-flash"",
+        model="gemini/gemini-3.8-flash",
         api_key=api_key
     )
 
@@ -37,7 +36,6 @@ def create_llm():
 def job_search(query: str, location: str = "India") -> str:
     """
     Search real job listings using Adzuna.
-
     The query can be ANY type of job title or keyword.
     """
     try:
@@ -77,9 +75,6 @@ URL: {job.get('url', '')}
 def analyze_resume(resume_text):
     llm = create_llm()
 
-    # -------------------------
-    # Resume Analyzer
-    # -------------------------
     analyzer = Agent(
         role="Resume Analyzer",
         goal="""
@@ -89,9 +84,7 @@ def analyze_resume(resume_text):
         """,
         backstory="""
         You are an expert resume analyst.
-
         You only use information supported by the resume.
-
         You can identify suitable jobs from ANY profession.
         Do not restrict the candidate to technology jobs.
         Do not use a predefined list of job titles.
@@ -100,9 +93,6 @@ def analyze_resume(resume_text):
         verbose=True
     )
 
-    # -------------------------
-    # Job Hunter
-    # -------------------------
     hunter = Agent(
         role="Job Hunter",
         goal="""
@@ -111,22 +101,16 @@ def analyze_resume(resume_text):
         """,
         backstory="""
         You are an experienced job search specialist.
-
-        You use the Job Search tool to find real current
-        job listings.
-
+        You use the Job Search tool to find real current job listings.
         You can search for jobs from ANY profession.
-
         Only report jobs that are returned by the Job Search tool.
         """,
         tools=[job_search],
         llm=llm,
+        function_calling_llm=llm,
         verbose=True
     )
 
-    # -------------------------
-    # Tasks
-    # -------------------------
     resume_task = create_resume_task(agent=analyzer)
 
     hunt_task = Task(
@@ -161,7 +145,6 @@ def analyze_resume(resume_text):
         Job Search tool.
 
         For every job include:
-
         - Job title
         - Company
         - Location
@@ -172,9 +155,6 @@ def analyze_resume(resume_text):
         agent=hunter
     )
 
-    # -------------------------
-    # Create & Run Crew
-    # -------------------------
     crew = Crew(
         agents=[analyzer, hunter],
         tasks=[resume_task, hunt_task],
